@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ahmedabad Smart Bus System</title>
+<style>
+body { font-family: Arial, sans-serif; margin:0; padding:20px; background:#f5f5f5; }
+h1{text-align:center; color:#1e40af; margin-bottom:20px;}
+.alert {padding:10px; border-radius:5px; text-align:center; margin-bottom:15px; display:none;}
+.alert.red{background:#f87171; color:white;}
+.alert.orange{background:#fb923c; color:white;}
+.container{max-width:900px; margin:auto; background:white; padding:20px; border-radius:8px; box-shadow:0 2px 8px rgba(0,0,0,0.1);}
+table{width:100%; border-collapse: collapse; margin-top:15px;}
+th,td{border:1px solid #ddd; padding:6px; text-align:center;}
+th{background:#4CAF50; color:white;}
+.delayed{background:#f8d7da;}
+.crowded{background:#f8d7da;}
+button{background:#2196F3; color:white; border:none; padding:6px 12px; border-radius:4px; cursor:pointer;}
+button:hover{background:#0b7dda;}
+.map{margin-top:20px; height:300px; width:100%; position:relative; background:#eef; border-radius:8px; box-shadow:0 2px 6px rgba(0,0,0,0.1); z-index:1;}
+.bus{width:18px; height:18px; border-radius:50%; position:absolute; transform:translate(-50%,-50%);}
+.popup{display:none; position:fixed; top:0; left:0; right:0; bottom:0; background: rgba(0,0,0,0.6); justify-content:center; align-items:center; z-index:1000;}
+.popup-content{background:white; padding:20px; border-radius:10px; text-align:center; max-width:350px; width:90%; z-index:1001;}
+#etaBox{margin-top:15px; font-weight:bold; font-size:14px;}
+#countdown{font-weight:bold; margin-top:10px; font-size:14px;}
+#ticketBox{margin-top:15px; margin-bottom:15px; position:relative; z-index:1;}
+@media (max-width:600px){
+  .map{height:200px;}
+  table, th, td{font-size:11px;}
+  button{padding:5px 10px;}
+}
+</style>
+</head>
+<body>
+<div class="alert" id="alertBox"></div>
+<div class="container">
+<h1>🚍 Ahmedabad Smart Bus System</h1>
+
+<h2>Available Routes & Ticket Prices</h2>
+<table>
+<thead>
+<tr><th>Route</th><th>Bus</th><th>Price (₹)</th></tr>
+</thead>
+<tbody>
+<tr><td>Kalupur → Lal Darwaja → Paldi → Nehrunagar → ISKCON → SG Highway</td><td>A-101</td><td>50</td></tr>
+<tr><td>RTO Circle → Income Tax → Ashram Road → Vastrapur → Thaltej</td><td>B-101</td><td>40</td></tr>
+<tr><td>Maninagar → Kankaria → Paldi → Vadaj → RTO Circle</td><td>C-101</td><td>45</td></tr>
+</tbody>
+</table>
+
+<h2>Book Your Ticket</h2>
+<button onclick="openBooking()">Book Ticket</button>
+
+<div class="popup" id="bookingPopup">
+<div class="popup-content">
+<h3>Book Ticket</h3>
+<label>Name:</label><br>
+<input type="text" id="name"><br><br>
+<label>Phone:</label><br>
+<input type="text" id="phone"><br><br>
+<label>Route:</label><br>
+<select id="routeSelect" onchange="updateStopOptions(); updatePrice();">
+<option value="0">Route 1 - Bus A-101</option>
+<option value="1">Route 2 - Bus B-101</option>
+<option value="2">Route 3 - Bus C-101</option>
+</select><br><br>
+<label>Boarding Stop:</label><br>
+<select id="boardingSelect"></select><br><br>
+<label>Destination Stop:</label><br>
+<select id="destinationSelect"></select><br><br>
+<p>Ticket Price: ₹<span id="ticketPrice"></span></p>
+<button onclick="confirmBooking()">Confirm</button>
+<button onclick="closeBooking()">Cancel</button>
+</div>
+</div>
+
+<div id="ticketBox"></div>
+<div id="etaBox"></div>
+<p id="countdown">Select a route and book to see countdown</p>
+
+<h2>Live Map</h2>
+<div class="map" id="map">
+<svg width="100%" height="100%" id="routeSVG"></svg>
+<div class="bus" id="bus"></div>
+</div>
+
+<h2>Schedule</h2>
+<table id="scheduleTable">
+<thead>
+<tr>
+<th>Stop</th>
+<th>Original Time (min)</th>
+<th>Optimized ETA (min)</th>
+</tr>
+</thead>
+<tbody></tbody>
+</table>
+
+<h2>Ridership Forecast</h2>
+<table id="ridershipTable">
+<thead>
+<tr>
+<th>Stop</th>
+<th>Forecasted Passengers</th>
+</tr>
+</thead>
+<tbody></tbody>
+</table>
+
+<h2>Passenger Demand Forecast</h2>
+<table id="demandTable">
+<thead>
+<tr>
+<th>Stop</th>
+<th>Expected Passengers</th>
+</tr>
+</thead>
+<tbody></tbody>
+</table>
+
+</div>
+
+<script>
+// Routes
+const routes=[
+{name:"Route 1", bus:"A-101", color:"blue", price:50,
+stops:[{name:"Kalupur",time:0,x:50,y:50},{name:"Lal Darwaja",time:10,x:120,y:90},{name:"Paldi",time:20,x:200,y:140},{name:"Nehrunagar",time:30,x:300,y:180},{name:"ISKCON",time:40,x:420,y:220},{name:"SG Highway",time:50,x:550,y:260}]},
+{name:"Route 2", bus:"B-101", color:"green", price:40,
+stops:[{name:"RTO Circle",time:0,x:50,y:300},{name:"Income Tax",time:8,x:130,y:260},{name:"Ashram Road",time:16,x:230,y:220},{name:"Vastrapur",time:24,x:350,y:180},{name:"Thaltej",time:32,x:500,y:140}]},
+{name:"Route 3", bus:"C-101", color:"red", price:45,
+stops:[{name:"Maninagar",time:0,x:50,y:400},{name:"Kankaria",time:7,x:150,y:350},{name:"Paldi",time:14,x:250,y:300},{name:"Vadaj",time:21,x:350,y:250},{name:"RTO Circle",time:28,x:450,y:200}]}
+];
+
+let bus=document.getElementById("bus");
+let selectedRouteIndex=0,currentStop=0,progress=0;
+let seatCounter=[1,1,1];
+let etaBox=document.getElementById("etaBox");
+let countdownEl=document.getElementById("countdown");
+let scheduleBody=document.querySelector("#scheduleTable tbody");
+let ridershipBody=document.querySelector("#ridershipTable tbody");
+let demandBody=document.querySelector("#demandTable tbody");
+let alertBox=document.getElementById("alertBox");
+
+// Draw routes
+function drawRoutes(){
+const svg=document.getElementById("routeSVG"); svg.innerHTML='';
+routes.forEach(route=>{
+let pathData="M "+route.stops[0].x+","+route.stops[0].y;
+for(let i=1;i<route.stops.length;i++){
+let cx=(route.stops[i-1].x+route.stops[i].x)/2;
+let cy=(route.stops[i-1].y+route.stops[i].y)/2;
+pathData+=" Q "+cx+","+cy+" "+route.stops[i].x+","+route.stops[i].y;
+}
+let path=document.createElementNS("http://www.w3.org/2000/svg","path");
+path.setAttribute("d",pathData); path.setAttribute("stroke",route.color); path.setAttribute("fill","none"); path.setAttribute("stroke-width","3");
+svg.appendChild(path);
+route.stops.forEach(s=>{
+let circle=document.createElementNS("http://www.w3.org/2000/svg","circle");
+circle.setAttribute("cx",s.x); circle.setAttribute("cy",s.y); circle.setAttribute("r",6); circle.setAttribute("fill","yellow"); circle.setAttribute("stroke","black"); svg.appendChild(circle);
+let text=document.createElementNS("http://www.w3.org/2000/svg","text");
+text.setAttribute("x",s.x+8); text.setAttribute("y",s.y-4); text.setAttribute("font-size","12"); text.textContent=s.name; svg.appendChild(text);
+});
+});
+}
+drawRoutes();
+
+// Booking
+function openBooking(){ document.getElementById("bookingPopup").style.display="flex"; updateStopOptions(); updatePrice(); }
+function closeBooking(){ document.getElementById("bookingPopup").style.display="none"; }
+function updateStopOptions(){
+let routeIndex=parseInt(document.getElementById("routeSelect").value);
+let stops=routes[routeIndex].stops;
+let boarding=document.getElementById("boardingSelect");
+let dest=document.getElementById("destinationSelect");
+boarding.innerHTML=''; dest.innerHTML='';
+stops.forEach((s,i)=>{
+let op=document.createElement("option"); op.value=i; op.text=s.name; boarding.appendChild(op);
+let op2=document.createElement("option"); op2.value=i; op2.text=s.name; dest.appendChild(op2);
+});
+}
+function updatePrice(){
+let routeIndex=parseInt(document.getElementById("routeSelect").value);
+document.getElementById("ticketPrice").innerText = routes[routeIndex].price;
+}
+function confirmBooking(){
+let name=document.getElementById("name").value;
+let phone=document.getElementById("phone").value;
+let routeIndex=parseInt(document.getElementById("routeSelect").value);
+let boardingIndex=parseInt(document.getElementById("boardingSelect").value);
+let destIndex=parseInt(document.getElementById("destinationSelect").value);
+if(!name || !phone || boardingIndex>=destIndex){ alert("Enter valid info."); return; }
+let seat=seatCounter[routeIndex]++;
+document.getElementById("ticketBox").innerHTML=<p><b>🎟 Ticket Confirmed!</b><br>Passenger: ${name}<br>Phone: ${phone}<br>Bus: ${routes[routeIndex].bus}<br>Route: ${routes[routeIndex].name}<br>Boarding: ${routes[routeIndex].stops[boardingIndex].name}<br>Destination: ${routes[routeIndex].stops[destIndex].name}<br>Seat: ${seat}<br>Price: ₹${routes[routeIndex].price}</p>;
+closeBooking();
+selectedRouteIndex=routeIndex; currentStop=0; progress=0;
+bus.style.background = routes[routeIndex].color;
+bus.style.left = routes[routeIndex].stops[0].x + "px";
+bus.style.top = routes[routeIndex].stops[0].y + "px";
+updateAllTables();
+}
+
+// Tables
+function updateScheduleTable(){scheduleBody.innerHTML=''; let route=routes[selectedRouteIndex]; route.stops.forEach((stop,i)=>{ let origTime=stop.time; let eta=Math.ceil((i-currentStop-progress)*2 + stop.time); let tr=document.createElement("tr"); if(eta>origTime) tr.classList.add("delayed"); tr.innerHTML=<td>${stop.name}</td><td>${origTime}</td><td>${eta}</td>; scheduleBody.appendChild(tr); });}
+function updateRidershipForecast(){ridershipBody.innerHTML=''; let route=routes[selectedRouteIndex]; route.stops.forEach((stop,i)=>{ let passengers=Math.max(0,seatCounter[selectedRouteIndex]-1-i)+Math.floor(Math.random()*3); let tr=document.createElement("tr"); if(passengers>5) tr.classList.add("crowded"); tr.innerHTML=<td>${stop.name}</td><td>${passengers}</td>; ridershipBody.appendChild(tr); });}
+function updatePassengerDemand(){demandBody.innerHTML=''; let route=routes[selectedRouteIndex]; route.stops.forEach((stop,i)=>{ let expected=Math.max(2,seatCounter[selectedRouteIndex]-1-i)+Math.floor(Math.random()*5); let tr=document.createElement("tr"); if(expected>5) tr.classList.add("crowded"); tr.innerHTML=<td>${stop.name}</td><td>${expected}</td>; demandBody.appendChild(tr); });}
+function updateAllTables(){updateScheduleTable(); updateRidershipForecast(); updatePassengerDemand();}
+
+// Alerts
+function showAlert(message,type="red"){ alertBox.innerText=message; alertBox.className="alert "+type; alertBox.style.display="block"; setTimeout(()=>{alertBox.style.display="none";},5000); }
+
+// Bus movement
+let busSpeed=0.02;
+function moveBus(){ let route=routes[selectedRouteIndex]; if(currentStop<route.stops.length-1){ let start=route.stops[currentStop]; let end=route.stops[currentStop+1]; progress+=busSpeed; if(progress>=1){progress=0; currentStop++;} let x=start.x+(end.x-start.x)*progress; let y=start.y+(end.y-start.y)*progress; bus.style.left=x+"px"; bus.style.top=y+"px"; let etaMin=Math.ceil((1-progress)*2); if(currentStop<route.stops.length-1){ etaBox.innerText=🕑 ${route.bus} - Next stop (${route.stops[currentStop+1].name}) in ${etaMin} min(s); } else { etaBox.innerText=${route.bus} has reached final stop.; } if(Math.random()<0.01) showAlert(⚠ ${route.bus} delayed. Rescheduling upcoming stops., "red"); if(Math.random()<0.008) showAlert(⚠ Traffic jam near ${route.stops[currentStop].name}. Expect delay., "orange"); if(Math.random()<0.005) showAlert(⚠ Overcrowding detected at ${route.stops[currentStop].name}., "orange"); updateAllTables(); } }
+setInterval(moveBus,100);
+
+// Countdown simulation
+let nextBusMinutes=2;
+let countdownSeconds=nextBusMinutes*60;
+function updateCountdown(){ if(selectedRouteIndex===null) return; if(countdownSeconds<=0){ countdownEl.innerText=🚌 ${routes[selectedRouteIndex].bus} has arrived; countdownSeconds=nextBusMinutes*60; return; } let mins=Math.floor(countdownSeconds/60); let secs=countdownSeconds%60; countdownEl.innerText=🕒 Next ${routes[selectedRouteIndex].bus} arrival in ${mins}m ${secs}s; countdownSeconds--; }
+setInterval(updateCountdown,1000);
+</script>
+</body>
+</html>
